@@ -1,23 +1,161 @@
-# Лаб 16 — Эцсийн нэгтгэсэн даалгавар
+# Лаб 16: Эцсийн нэгтгэсэн даалгавар
 
 F.CSA313 Программ хангамжийн чанарын баталгаа ба тест (2026 намар)
 
-Кино театрын тасалбарын үнийн логик (TicketPricing) — спецификацитай,
-гэхдээ хэрэгжүүлэлтэд ХЭД ХЭДЭН алдаа нуугдсан.
+- Нэр: Г. Тэмүүжин
+- Оюутны код: B232270020
+- Репо: https://github.com/TemuujinMUST/lab16-sqat
 
-## Урсгал
-
-1. **Тест дизайн** — `test-design.md`-д EP/BVA хүснэгт бөглөх
-2. **Репо + CI** — branch protection, гурван хаалгатай `mvn -B verify`
-3. **PR #1** — спецификациас тестүүд бичих → улаан → алдаа баримтжуулж засах → ногоон
-4. **PR #2** — PIT mutation score хэмжиж сайжруулах
-5. **Review** — `review-checklist.md`-ээр
-
-## Командууд
-
-```bash
-mvn verify                                     # 3 хаалга: checkstyle + тест + хамралт(80%)
-mvn test-compile org.pitest:pitest-maven:mutationCoverage   # тайлан: target/pit-reports/index.html (test-compile-гүй бол «No mutations found»)
+## java -version
+```
+java version "17" 2021-09-14 LTS
+Java(TM) SE Runtime Environment (build 17+35-LTS-2724)
+Java HotSpot(TM) 64-Bit Server VM (build 17+35-LTS-2724, mixed mode, sharing)
 ```
 
-Дэлгэрэнгүйг лабораторийн удирдамжаас харна уу.
+## mvn -version
+```
+Apache Maven 3.9.10 (5f519b97e944483d878815739f519b2eade0a91d)
+Maven home: /opt/homebrew/Cellar/maven/3.9.10/libexec
+Java version: 17, vendor: Oracle Corporation, runtime: /Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home
+Default locale: en_MN, platform encoding: UTF-8
+OS name: "mac os x", version: "26.6", arch: "aarch64", family: "mac"
+```
+
+(`results/versions.txt`-ийн гаралт.)
+
+---
+
+## Алхам 1: Эхлэлийн байдал
+
+Кино театрын тасалбарын үнийн логик (`TicketPricing`): спецификаци нь Javadoc-д бичигдсэн, харин хэрэгжүүлэлтэд
+хэд хэдэн алдаа нуугдсан.
+
+### Файлууд
+
+| Файл | Агуулга |
+|---|---|
+| `results/versions.txt` | `java -version`, `mvn -version` |
+| `results/mvn-verify-start.txt` | Starter дээрх `mvn -B clean verify` |
+| `results/jacoco-start.csv` | Starter-ын JaCoCo хамралт |
+| `results/pit-start.txt` | Starter дээрх PIT |
+
+### Тоон дүн
+
+| Үзүүлэлт | Утга | Эх сурвалж |
+|---|---|---|
+| Тест | **8 run, 0 failures**, BUILD SUCCESS | `mvn-verify-start.txt` |
+| Мөрийн хамралт | **18/18 (100%)**, `LINE_MISSED = 0` | `jacoco-start.csv` |
+| Салаа хамралт | 15/16 | `jacoco-start.csv` |
+| Mutation score | **Generated 31 mutations Killed 23 (74%)**, NO_COVERAGE 0 | `pit-start.txt` |
+
+Мөрийн хамралт 100%, бүх тест ногоон байсан ч код спецификациас 3 газар зөрдөг (доорх алдааны хүснэгт).
+Хамралт нь мөр ажилласныг л харуулдаг, үр дүн зөв эсэхийг шалгадаггүй. 8 амьд мутант үүнийг аль хэдийн
+анхааруулж байсан.
+
+---
+
+## Хэсэг 1: Тест дизайн (кодоос ӨМНӨ)
+
+Бөглөсөн хүснэгтүүд: [test-design.md](test-design.md). Хүлээгдэх утга бүрийг зөвхөн Javadoc-ийн спецификациас тооцсон.
+
+| Хэсэг | Агуулга | Тоо |
+|---|---|---|
+| EP: `basePrice` | E1 age < 0, E2 0–5, E3 6–17, E4 18–64, E5 65–120, E6 age > 120 | 6 анги |
+| EP: `finalPrice` | F1 weekday, F2 weekend (+20%), F3 groupSize < 1, F4 1–9, F5 >= 10 (−15%), F6 хүчингүй нас | 6 анги |
+| Decision table | weekend × groupSize × насны ангилал (жишээ нь том хүн + weekend + 10 хүн = 10200) | 4 × 4 |
+| BVA | -1/0, 5/6, 17/18, 64/65, 120/121, groupSize 0/1, 9/10, weekend false/true, weekend × groupSize 10 | 9 зааг |
+| Тестийн төлөвлөгөө | T1–T30, мөр бүр EP/BVA эх сурвалжтай | 30 тест |
+
+Дизайныг тестээс ӨМНӨ тусдаа commit-оор оруулсан: `54f9245 docs: test design (EP + BVA) before tests`
+(`git log`-оор шалгаж болно).
+
+---
+
+## Хэсэг 2: Репо + хамгаалагдсан main
+
+Ruleset (Settings → Rules → Rulesets, Target: `main`):
+
+| Тохиргоо | Утга |
+|---|---|
+| Require a pull request before merging | Идэвхтэй, Required approvals 0 (ганцаарчилсан ажил) |
+| Require status checks to pass | `build` |
+| Block force pushes | Идэвхтэй |
+| Bypass list | Хоосон |
+
+Шалгалт: `main` руу шууд push хийхийг оролдсон → татгалзсан (`results/direct-push-rejected.txt`,
+commit `ddc8666`):
+
+```
+remote: - Changes must be made through a pull request.
+remote: - Required status check "build" is expected.
+ ! [remote rejected] main -> main (push declined due to repository rule violations)
+```
+
+---
+
+## Хэсэг 3: PR #1: тестүүд алдааг илчилнэ
+
+### Нэмсэн тестүүд (`TicketPricingTest.java`)
+
+Эхлэлийн 8 тестийг регресс болгож хэвээр үлдээсэн. Төлөвлөгөөний T1–T30-ыг 4 `@ParameterizedTest` болгосон:
+
+| Метод | Төлөвлөгөөний ID | Эх сурвалж | Тохиолдол |
+|---|---|---|---|
+| `basePriceAtBoundaries` | T2–T9 | `@CsvSource` (age, expected) | 8 |
+| `basePriceRejectsInvalidAge` | T1, T10, T11 | `@ValueSource` (-1, 121, 200) | 3 |
+| `finalPriceMatchesSpec` | T12, T15–T28 | `@CsvSource` (age, weekend, groupSize, expected) | 15 |
+| `finalPriceRejectsInvalidInput` | T13, T14, T29, T30 | `@CsvSource` (age, weekend, groupSize) | 4 |
+| **Нийт** | | 8 starter + 30 шинэ | **38** |
+
+Checkstyle тестийн кодыг ч шалгадаг. Метод бүрийн нэр camelCase: `You have 0 Checkstyle violations`.
+
+### Улаан ажиллуулалт (`results/mvn-test-red.txt`)
+
+`mvn -B test` → **Tests run: 38, Failures: 10, Errors: 0**, BUILD FAILURE.
+
+### Унасан тест бүр → алдаа
+
+| # | Тест (`[n]` = `@CsvSource`-ийн мөр) | Дуудлага | Гаралт | Алдаа |
+|---|---|---|---|---|
+| 1 | `basePriceAtBoundaries[3]` (T4) | `basePrice(6)` | `expected: <5000> but was: <0>` | 1 |
+| 2 | `basePriceAtBoundaries[7]` (T8) | `basePrice(65)` | `expected: <4000> but was: <10000>` | 2 |
+| 3 | `finalPriceMatchesSpec[15]` (T28) | `finalPrice(65, false, 1)` | `expected: <4000> but was: <10000>` | 2 |
+| 4 | `finalPriceMatchesSpec[2]` (T15) | `finalPrice(30, true, 1)` | `expected: <12000> but was: <10500>` | 3 |
+| 5 | `finalPriceMatchesSpec[3]` (T16) | `finalPrice(12, true, 1)` | `expected: <6000> but was: <5250>` | 3 |
+| 6 | `finalPriceMatchesSpec[4]` (T17) | `finalPrice(70, true, 1)` | `expected: <4800> but was: <4200>` | 3 |
+| 7 | `finalPriceMatchesSpec[9]` (T22) | `finalPrice(30, true, 9)` | `expected: <12000> but was: <10500>` | 3 |
+| 8 | `finalPriceMatchesSpec[10]` (T23) | `finalPrice(30, true, 10)` | `expected: <10200> but was: <8925>` | 3 |
+| 9 | `finalPriceMatchesSpec[11]` (T24) | `finalPrice(12, true, 10)` | `expected: <5100> but was: <4462>` | 3 |
+| 10 | `finalPriceMatchesSpec[12]` (T25) | `finalPrice(70, true, 10)` | `expected: <4080> but was: <3570>` | 3 |
+
+**Дүн:** 10 унасан тест = кодын **3 өөр байрлал** дахь 3 алдаа (1 + 2 + 7). Унасан тестийн тоо ≠ алдааны тоо.
+
+### Алдааны хүснэгт
+
+| Алдаа № | Мөр/код (`TicketPricing.java`) | Спецификаци юу гэдэг | Тест яаж барив (`results/mvn-test-red.txt`) | Төрөл |
+|---|---|---|---|---|
+| 1 | 36: `if (age <= 6)` | 0-5 нас → 0, **6-17 нас → 5000** (6 нь хүүхдийн ангид) | `basePriceAtBoundaries[3]` (age = 6): `expected: <5000> but was: <0>` | Зааг (off-by-one, BVA 5/6) |
+| 2 | 42: `if (age > 65)` | **65-120 нас → 4000** (65 нь ахмадын ангид) | `basePriceAtBoundaries[7]` (age = 65): `expected: <4000> but was: <10000>`; `finalPriceMatchesSpec[15]`: мөн адил | Зааг (`>` ба `>=` андуурсан, BVA 64/65) |
+| 3 | 55: `price = price + price / 20;` | weekend үнэн бол суурь үнэ дээр **20%** нэмэгдэл (`price / 20` = 5%) | `finalPriceMatchesSpec[2]` (30, true, 1): `expected: <12000> but was: <10500>`; нийт 7 тест | Тогтмол (буруу хувь/хуваагч) |
+
+### Starter-ын тестүүд яагаад барьсангүй
+
+| Алдаа | Хамгийн ойрын starter тест | Яагаад ногоон байсан |
+|---|---|---|
+| 1 (нас 6) | `toddlerFree` (3), `childPrice` (12) | Ангийн дундах утга, 5/6 заагийг шалгаагүй |
+| 2 (нас 65) | `adultPrice` (30), `seniorPrice` (70) | Ангийн дундах утга, 64/65 заагийг шалгаагүй |
+| 3 (20%) | `weekendCostsMore` | Сул assert: `10500 > 10000` үнэн. Зөвхөн чиглэлийг шалгаж, хэмжээг шалгадаггүй (Лаб 11) |
+
+`groupDiscountWeekday` (8500) нь weekend-гүй тул алдаа 3-ын замаар ороогүй.
+
+---
+
+## Ажиллуулах
+
+```bash
+mvn -B verify                                                  # 3 хаалга: checkstyle + тест + хамралт (>= 80%)
+mvn -B test-compile org.pitest:pitest-maven:mutationCoverage   # тайлан: target/pit-reports/index.html
+```
+
+PIT-ийг заавал `test-compile`-тэй, бүх тест ногоон үед ажиллуулна.
