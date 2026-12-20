@@ -149,6 +149,32 @@ Checkstyle тестийн кодыг ч шалгадаг. Метод бүрий�
 
 `groupDiscountWeekday` (8500) нь weekend-гүй тул алдаа 3-ын замаар ороогүй.
 
+### Засвар: алдаа бүрд нэг commit, зөвхөн `src/main`
+
+| Алдаа | Commit | Өөрчлөлт (`TicketPricing.java`) | Дараах `mvn -B test` |
+|---|---|---|---|
+| 1 | `9b829cb fix: bug 1 - age 6 belongs to child class (age <= 5)` | 36: `age <= 6` → `age <= 5` | 38 run, **9** failures |
+| 2 | `e8ffbdb fix: bug 2 - age 65 belongs to senior class (age >= 65)` | 42: `age > 65` → `age >= 65` | 38 run, **7** failures |
+| 3 | `fix: bug 3 - weekend surcharge is 20% (price * 120 / 100)` | 55: `price + price / 20` → `price * 120 / 100` | 38 run, **0** failures |
+
+Тестийг нэг ч өөрчлөөгүй: хүлээгдэх утгууд спецификациас тооцоологдсон тул кодыг л засав. Алдаа 3-ын засварт
+`price * 120 / 100` хэлбэрийг сонгосон нь спецификацийн «20% нэмэгдэл»-тэй шууд таарч, дараагийн мөрийн
+`price * 85 / 100` хөнгөлөлттэй ижил хэлбэртэй. Суурь үнэ бүр (0, 4000, 5000, 10000) 100-д хуваагддаг тул int
+тооцоонд тайралт гарахгүй.
+
+### Ногоон ажиллуулалт (`results/mvn-verify-fixed.txt`)
+
+`mvn -B clean verify` → бүх гурван хаалга давсан:
+
+| Хаалга | Үр дүн |
+|---|---|
+| 1. Checkstyle | `You have 0 Checkstyle violations.` |
+| 2. Тест | **Tests run: 38, Failures: 0, Errors: 0** |
+| 3. JaCoCo (мөр >= 80%) | `All coverage checks have been met.` Мөр 18/18 (100%), салаа **16/16** (эхэнд 15/16) |
+| Нийт | **BUILD SUCCESS** |
+
+PR #1-ийн Checks түүхэнд CI улаан (тест commit) → ногоон (алдаа 3-ын засвар) болсон нь үлдсэн.
+
 ---
 
 ## Ажиллуулах
