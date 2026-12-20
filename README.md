@@ -177,6 +177,62 @@ PR #1-ийн Checks түүхэнд CI улаан (тест commit) → ного�
 
 ---
 
+## Хэсэг 4: PR #2: mutation score (PIT)
+
+### Файлууд
+
+| Файл | Агуулга |
+|---|---|
+| `results/pit-before.txt` | PR #1 merge хийсний дараа, `feature/mutation` дээр PIT (`STRONGER` mutator, `pom.xml`-ийн тохиргоо) |
+| `results/pit-after.txt` | Шинжилгээний дараах давтан ажиллуулалт, ижил команд |
+| `results/pit-all-mutators.txt` | Нэмэлт шалгалт: `-Dmutators=ALL` (PIT-ийн бүх mutator) |
+
+### Score: өмнө / дараа
+
+| Ажиллуулалт | Тест | Generated | Killed | Survived | Score |
+|---|---|---|---|---|---|
+| Starter (`pit-start.txt`) | 8 starter | 31 | 23 | 8 | **74%** |
+| PR #1-ийн дараа (`pit-before.txt`) | 38 | 31 | 31 | 0 | **100%** |
+| Дахин ажиллуулсан (`pit-after.txt`) | 38 | 31 | 31 | 0 | **100%** |
+| Бүх mutator (`pit-all-mutators.txt`) | 38 | 57 | 57 | 0 | **100%** |
+
+`pit-before.txt` ба `pit-after.txt`: `>> Generated 31 mutations Killed 31 (100%)`, `Mutations with no coverage 0`.
+
+### Яагаад шинэ тест нэмээгүй вэ
+
+`pit-before.txt`-д амьд мутант **0** тул алах мутант үлдээгүй. Илүү хүчтэй `ALL` mutator-ийн багцаар (57
+мутант) шалгахад ч бүгд үхсэн. Тиймээс энэ PR-д шинэ тест нэмэхгүй, харин starter-ын 8 амьд мутантыг PR #1-ийн
+аль тест алсныг PIT-ийн `fullMutationMatrix`-аар тогтоож доор баримтжууллаа. Мутант алахгүй тест нэмбэл зөвхөн
+тестийн тоо өснө, тестийн хүч өсөхгүй.
+
+### Starter-ын 8 амьд мутант → PR #1-ийн аль тест алсан
+
+Мөрийн дугаар `TicketPricing.java`-гийнх. `[n]` = `@CsvSource` / `@ValueSource`-ийн мөр.
+
+| # | Мөр | Мутант (PIT) | Starter яагаад алаагүй | Алсан тест (PR #1) |
+|---|---|---|---|---|
+| 1 | 33 | `age < 0` → `age <= 0` (conditional boundary) | 0 насыг шалгаагүй | `basePriceAtBoundaries[1]` (age 0, T2) |
+| 2 | 33 | `age > 120` → `age >= 120` (conditional boundary) | 120 насыг шалгаагүй | `basePriceAtBoundaries[8]` (age 120, T9) |
+| 3 | 33 | `age > 120` нөхцөлийг устгасан (replaced with false) | 120-оос дээш насыг шалгаагүй, зөвхөн -1 | `basePriceRejectsInvalidAge[2]`, `[3]` (121, 200: T10, T11), `finalPriceRejectsInvalidInput[4]` (T30) |
+| 4 | 36 | `age <= 5` → `age < 5` (conditional boundary) | 5/6 заагийг шалгаагүй | `basePriceAtBoundaries[2]` (age 5, T3), `finalPriceMatchesSpec[14]` (T27) |
+| 5 | 39 | `age <= 17` → `age < 17` (conditional boundary) | 17/18 заагийг шалгаагүй | `basePriceAtBoundaries[4]` (age 17, T5) |
+| 6 | 42 | `age >= 65` → `age > 65` (conditional boundary) | 64/65 заагийг шалгаагүй | `basePriceAtBoundaries[7]` (age 65, T8), `finalPriceMatchesSpec[15]` (T28) |
+| 7 | 55 | weekend мөрийн `/` → `*` (Replaced integer division with multiplication) | `weekendCostsMore` зөвхөн `>`-ийг шалгадаг: аливаа өсөлт тэнцэнэ | `finalPriceMatchesSpec[2]`, `[3]`, `[4]`, `[9]`–`[12]` (weekend-тэй 7 тест: T15–T17, T22–T25) |
+| 8 | 57 | `groupSize >= 10` → `true` (нөхцөлийг устгасан) | groupSize < 10-тай `finalPrice`-ийн яг утгыг шалгаагүй | `finalPriceMatchesSpec[1]` (30, false, 1 → 10000, T12), `[6]` (groupSize 9, T19) г.м. |
+
+Мутант 4, 6, 7 нь starter-ын кодын яг **алдаа 1, 2, 3-ын мөр** дээр амьд үлдсэн байсан (тухайн үед `age <= 6`,
+`age > 65`, `price / 20`). Тухайн мөрийн `<` ба `<=`-ийг ялгах тест байхгүй гэдэг нь off-by-one алдаа нуугдах
+боломжтой гэсэн үг. Тиймээс starter-ын 74% score нь алдаа хаана байгааг аль хэдийн зааж байсан, харин 100%
+мөрийн хамралт юу ч заагаагүй.
+
+### Хязгаарлалт
+
+Спецификаци «нэмэгдлийн ДАРААХ үнээс хөнгөлөлт» гэдэг ч суурь үнэ бүр 100-д хуваагддаг тул
+`(P × 120 / 100) × 85 / 100` ба `(P × 85 / 100) × 120 / 100` ижил үр дүн өгнө. Энэ дарааллыг ямар ч тест
+(болон PIT-ийн мутант) ялгаж чадахгүй: одоогийн оролтын огторгуйд хоёр хувилбар нь эквивалент.
+
+---
+
 ## Ажиллуулах
 
 ```bash
